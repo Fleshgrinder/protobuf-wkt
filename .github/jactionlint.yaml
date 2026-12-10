@@ -1,0 +1,27 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/jdx/jactionlint/main/schema/jactionlint-config.json
+# https://github.com/jdx/jactionlint/blob/main/docs/config.md
+online: true
+online-options:
+  mode: strict
+  token-env: GITHUB_API_TOKEN
+profile: pedantic
+rules:
+  missing-timeout:
+    default-minutes: 5
+  mutable-runner-label: off
+  require-expression-wrapping: error
+  require-shell: error
+  secrets-inherit: error
+  secrets-outside-env: error
+  self-hosted-runner: error
+  timeout-too-long:
+    max: 15
+  unpinned-uses:
+    policies:
+      smartlyio/github-actions-private: ref-pin
+  unsound-ternary: error
+  workflow-run-names: error
+config-secrets: []
+config-variables: []
+shellcheck:
+  rcfile: .shellcheckrc

@@ -1,0 +1,29 @@
+[task_config]
+# language=bash
+shell = "bash --noprofile --norc -Eeuo pipefail -c"
+
+[tasks.check]
+depends = ["actions:check", "shell:check"]
+
+[tasks."actions:lint"]
+alias = "actions:check"
+# language=bash
+run = "jactionlint --fix${usage_unsafe:+=unsafe} --color=always --strict-exit"
+usage = 'flag "-u --unsafe" help="perform unsafe fixes"'
+
+[tasks."shell:check"]
+depends = ["shell:format", "shell:lint"]
+
+[tasks."shell:format"]
+# language=bash
+run = "shfmt --write sync"
+
+[tasks."shell:lint"]
+# language=bash
+run = "shellcheck sync"
+wait_for = ["shell:format"]
+
+[tools]
+jactionlint = "latest"
+shellcheck = "latest"
+shfmt = "latest"

@@ -10,53 +10,65 @@ readonly build_dir="${root_dir}/build"
 readonly mirror_repo='Fleshgrinder/protobuf-wkt'
 readonly upstream_repo='protocolbuffers/protobuf'
 
-git config user.name "${GITHUB_USER:-Fleshgrinder}"
-git config user.email "${GITHUB_EMAIL:-fleshgrinder@users.noreply.github.com}"
-
 release_tags=$(
-  gh api "repos/${upstream_repo}/releases" \
+  gh api "repos/${upstream_repo}/releases?per_page=100" \
     --jq '.[].tag_name | select(test("^v([1-9][0-9]+\\.[0-9]+|3\\.[0-9]+\\.[0-9]+)$"))' \
     --paginate |
     sort -V -u
 )
 
+mirror_releases=$(
+  gh api "repos/${mirror_repo}/releases?per_page=100" \
+    --jq '.[].tag_name' \
+    --paginate
+)
+
+mirror_branches=$(
+  gh api "repos/${mirror_repo}/branches?per_page=100" \
+    --jq '.[].name' \
+    --paginate
+)
+
 while IFS= read -r release; do
   [[ -z ${release} ]] && continue
 
-  # shellcheck disable=SC2310
-  if gh release view "${release}" --repo "${mirror_repo}" &>/dev/null; then
+  if grep -Fxq -- "${release}" <<<"${mirror_releases}"; then
     info "${release} release exists"
-  else
-    # shellcheck disable=SC2310
-    if gh api "repos/${mirror_repo}/branches/${release}" &>/dev/null; then
-      info "${release} branch exists"
-    else
-      release_dir="${build_dir}/${release}"
-      mkdir -p "${release_dir}"
-      (
-        cd "${release_dir}"
-
-        cp -r "${root_dir}/.git" .git
-        git checkout --orphan "${release}"
-        git rm -rf .
-
-        tarball="${build_dir}/${release}.tar.gz"
-        gh api "repos/${upstream_repo}/tarball/${release}" >"${tarball}"
-        tar -xf "${tarball}" --strip-components=2 --wildcards --no-wildcards-match-slash --exclude='*test*' '*/src/google/protobuf/*.proto'
-        tar -xf "${tarball}" --strip-components=1 --wildcards --no-wildcards-match-slash '*/LICENSE'
-
-        git add .
-        git commit -qm "${release}"
-        git push --set-upstream origin "${release}"
-
-        info "created branch: ${release}"
-      )
-    fi
-
-    gh api --method POST "repos/${mirror_repo}/releases" \
-      -f "tag_name=${release}" \
-      -f "target_commitish=${release}" \
-      -f "name=${release}"
-    info "created release: ${release}"
+    continue
   fi
+
+  if grep -Fxq -- "${release}" <<<"${mirror_branches}"; then
+    info "${release} branch exists"
+  else
+    release_dir="${build_dir}/${release}"
+    rm -rf -- "${release_dir:?}"
+    mkdir -p -- "${release_dir}"
+    (
+      cd -- "${release_dir}"
+
+      git init --initial-branch="${release}"
+      git remote add origin "https://github.com/${mirror_repo}.git"
+      git config user.name "${GITHUB_USER:-Fleshgrinder}"
+      git config user.email "${GITHUB_EMAIL:-fleshgrinder@users.noreply.github.com}"
+
+      tarball="${build_dir}/${release}.tar.gz"
+      gh api "repos/${upstream_repo}/tarball/${release}" >"${tarball}"
+      tar -xf "${tarball}" --strip-components=2 --wildcards --no-wildcards-match-slash --exclude='*test*' '*/src/google/protobuf/*.proto'
+      tar -xf "${tarball}" --strip-components=1 --wildcards --no-wildcards-match-slash '*/LICENSE'
+
+      git add .
+      git commit -qm "${release}"
+      git push --set-upstream origin "${release}"
+
+      info "created branch: ${release}"
+    )
+  fi
+
+  gh api --method POST "repos/${mirror_repo}/releases" \
+    -f "tag_name=${release}" \
+    -f "target_commitish=${release}" \
+    -f "name=${release}" \
+    --silent
+
+  info "created release: ${release}"
 done <<<"${release_tags}"

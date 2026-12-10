@@ -1,0 +1,36 @@
+name: sync
+
+on:
+  push:
+    branches:
+    - main
+  schedule:
+  - cron: '0 0 * * *'
+  workflow_dispatch:
+
+concurrency:
+  cancel-in-progress: false
+  group: ${{ github.workflow }}
+
+permissions: {}
+
+jobs:
+  sync:
+    name: sync
+    defaults:
+      run:
+        # language=bash
+        shell: bash --noprofile --norc -Eeuo pipefail {0}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # push release branch
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: sync
+      env:
+        GH_TOKEN: ${{ github.token }}
+      # language=bash
+      run: gh auth setup-git && ./sync
